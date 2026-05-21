@@ -121,31 +121,56 @@
 
 ---
 
+# 인증 정책
+
+MVP 단계에서는 Spring Security 기반 Session-Cookie 인증 방식을 사용한다.
+
+JWT 인증은 다음 이유로 MVP 범위에서 제외한다.
+
+- refresh token 관리 필요
+- token rotation 고려 필요
+- 토큰 탈취 대응 설계 필요
+- 추가 보안 설계 복잡도 증가
+
+추후 서버 수평 확장 시 Redis Session 기반 세션 외부화를 고려한다.
+
+---
+
 # API 문서 기준
 
 본 프로젝트의 API는 `/api`를 Base URL로 사용한다.
 
-공통 응답 형식은 다음과 같다.
+관리자 API는 아래 경로를 사용한다.
 
-## 성공 응답
+```http
+/api/admin/**
+```
+
+공통 응답 구조는 `ApiResponse<T>` 기반으로 통일한다.
+
+## 성공 응답 예시
 
 ```json
 {
   "success": true,
-  "data": {},
-  "message": null
+  "code": "COMMON-200",
+  "message": "Success",
+  "data": {}
 }
 ```
 
-## 실패 응답
+## 실패 응답 예시
 
 ```json
 {
   "success": false,
-  "data": null,
-  "message": "에러 메시지"
+  "code": "POST-404",
+  "message": "게시글이 존재하지 않습니다.",
+  "data": null
 }
 ```
+
+비즈니스 예외는 예외를 발생시키고, `@RestControllerAdvice` 기반 전역 예외 처리 방식으로 관리한다.
 
 상세 API 명세는 아래 문서를 기준으로 한다.
 
@@ -161,7 +186,9 @@
 - Java 21
 - Spring Boot
 - Spring Security
+- Spring Validation
 - Spring Data JPA
+- Lombok
 
 ## Database
 
@@ -176,6 +203,10 @@
 
 - GitHub Actions (예정)
 
+## Testing
+
+- JUnit 5
+
 ---
 
 # 아키텍처 방향
@@ -184,11 +215,36 @@
 
 - Layered Architecture 기반 구성
 - 도메인 중심 패키지 구조
+- 각 도메인 내부는 Controller-Service-Repository 구조 유지
 - 역할 기반 권한 관리(RBAC)
 - 일반 사용자 API와 관리자 API 분리
 - Soft Delete 기반 데이터 관리
 - 페이징 기반 목록 조회
 - MVP 이후 확장을 고려한 구조 설계
+
+예시 구조:
+
+```text
+post
+ ├── controller
+ ├── service
+ ├── repository
+ ├── entity
+ └── dto
+```
+
+---
+
+# Soft Delete 정책
+
+삭제 기능은 물리 삭제 대신 Soft Delete 기반으로 구현한다.
+
+구현 방식:
+
+- Hibernate `@SQLDelete`
+- Hibernate `@SQLRestriction`
+
+삭제된 데이터는 일반 사용자 API에서는 노출하지 않으며, 관리자 API에서는 필요 시 조회 가능하도록 설계한다.
 
 ---
 
@@ -200,6 +256,15 @@
 - Comment
 - PostLike
 - Bookmark
+
+---
+
+# 테스트 전략
+
+- Service 레이어 단위 테스트 작성
+- 새로운 비즈니스 기능 추가 시 테스트 코드 작성
+- 핵심 비즈니스 로직 검증 우선
+- 권한 및 정책 검증 테스트 포함
 
 ---
 
@@ -245,15 +310,18 @@
 
 # 성능 목표
 
-초기 목표 규모는 다음과 같다.
+본 프로젝트는 단순 기능 구현이 아니라 백엔드 API 서버의 성능과 운영 가능성을 검증하는 것을 목표로 한다.
+
+초기 설계 및 성능 테스트 기준은 다음과 같다.
 
 | 항목 | 목표 |
 |---|---|
-| 가입 사용자 수 | 10,000명 |
-| 게시글 수 | 100,000개 |
-| 댓글 수 | 500,000개 |
-| 조회 API TPS | 100 ~ 200 TPS |
-| 쓰기 API TPS | 20 ~ 30 TPS |
+| 가입 사용자 수 | 100,000명 |
+| 게시글 수 | 1,000,000개 |
+| 댓글 수 | 5,000,000개 |
+| 조회 API TPS | 300 TPS |
+| 쓰기 API TPS | 30 ~ 50 TPS |
+| p95 응답 시간 | 게시글 목록 300ms 이하 / 게시글 상세 200ms 이하 |
 
 ---
 
@@ -268,6 +336,7 @@
 - Docker 기반 실행 환경 구성
 - CI/CD 및 배포 경험 확보
 - 성능 테스트와 병목 개선 경험 확보
+- 서버 운영 및 트래픽 대응 경험 확보
 
 단순 기능 구현보다 다음 과정을 중요하게 생각한다.
 
